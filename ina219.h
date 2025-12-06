@@ -40,8 +40,9 @@
 #ifndef __INA219_H__
 #define __INA219_H__
 
-#include <i2cdev.h>
 #include <esp_err.h>
+#include "driver/i2c_master.h"
+#include "freertos/FreeRTOS.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -78,10 +79,11 @@ typedef enum
  */
 typedef enum
 {
-    INA219_GAIN_1 = 0, //!< Gain: 1, Range: +-40 mV
-    INA219_GAIN_0_5,   //!< Gain: 1/2, Range: +-80 mV
-    INA219_GAIN_0_25,  //!< Gain: 1/4, Range: +-160 mV
-    INA219_GAIN_0_125  //!< Gain: 1/8, Range: +-320 mV (default)
+    INA219_GAIN_1 = 0,     //!< Gain: 1, Range: +-40 mV
+    INA219_GAIN_0_5,       //!< Gain: 1/2, Range: +-80 mV
+    INA219_GAIN_0_25,      //!< Gain: 1/4, Range: +-160 mV
+    INA219_GAIN_0_125,     //!< Gain: 1/8, Range: +-320 mV (default)
+    INA219_GAIN_0_320MV = 3 //!< Alias for INA219_GAIN_0_125
 } ina219_gain_t;
 
 /**
@@ -107,7 +109,7 @@ typedef enum
  */
 typedef enum
 {
-    INA219_MODE_POWER_DOWN = 0, //!< Power-done
+    INA219_MODE_POWER_DOWN = 0, //!< Power-down
     INA219_MODE_TRIG_SHUNT,     //!< Shunt voltage, triggered
     INA219_MODE_TRIG_BUS,       //!< Bus voltage, triggered
     INA219_MODE_TRIG_SHUNT_BUS, //!< Shunt and bus, triggered
@@ -122,26 +124,24 @@ typedef enum
  */
 typedef struct
 {
-    i2c_dev_t i2c_dev;
-
+    i2c_master_dev_handle_t i2c_dev;  // New I2C device handle
+    uint8_t i2c_addr;                 // Device address
     uint16_t config;
     float i_lsb, p_lsb;
 } ina219_t;
 
 /**
- * @brief Initialize device descriptor
+ * @brief Add INA219 device to I2C bus
  *
- * @param dev Device descriptor
+ * @param bus_handle I2C bus handle from i2c_new_master_bus()
+ * @param dev Device descriptor to initialize
  * @param addr Device I2C address
- * @param port I2C port
- * @param sda_gpio SDA GPIO
- * @param scl_gpio SCL GPIO
  * @return `ESP_OK` on success
  */
-esp_err_t ina219_init_desc(ina219_t *dev, uint8_t addr, i2c_port_t port, gpio_num_t sda_gpio, gpio_num_t scl_gpio);
+esp_err_t ina219_init_desc(i2c_master_bus_handle_t bus_handle, ina219_t *dev, uint8_t addr);
 
 /**
- * @brief Free device descriptor
+ * @brief Remove device from I2C bus
  *
  * @param dev Device descriptor
  * @return `ESP_OK` on success
@@ -162,8 +162,6 @@ esp_err_t ina219_init(ina219_t *dev);
  * @brief Reset device
  *
  * Same as power-on reset. Resets all registers to default values.
- * You still need to calibrate device to read current, otherwise
- * only shunt voltage readings will be valid.
  *
  * @param dev Device descriptor
  * @return `ESP_OK` on success
@@ -231,15 +229,14 @@ esp_err_t ina219_get_shunt_voltage_resolution(ina219_t *dev, ina219_resolution_t
 esp_err_t ina219_get_mode(ina219_t *dev, ina219_mode_t *mode);
 
 /**
- * @brief Perform calibration
- *
- * Current readings will be valid only after calibration
+ * @brief Calibrate the device
  *
  * @param dev Device descriptor
- * @param r_shunt Shunt resistance, Ohm
+ * @param max_current_ma Maximum expected current in milliamps
+ * @param shunt_mohm Shunt resistor value in milliohms
  * @return `ESP_OK` on success
  */
-esp_err_t ina219_calibrate(ina219_t *dev, float r_shunt);
+esp_err_t ina219_calibrate(ina219_t *dev, float max_current_ma, float shunt_mohm);
 
 /**
  * @brief Trigger single conversion
@@ -265,7 +262,7 @@ esp_err_t ina219_get_bus_voltage(ina219_t *dev, float *voltage);
  * @brief Read shunt voltage
  *
  * @param dev Device descriptor
- * @param[out] voltage Shunt voltage, V
+ * @param[out] voltage Shunt voltage, mV
  * @return `ESP_OK` on success
  */
 esp_err_t ina219_get_shunt_voltage(ina219_t *dev, float *voltage);
@@ -276,7 +273,7 @@ esp_err_t ina219_get_shunt_voltage(ina219_t *dev, float *voltage);
  * This function works properly only after calibration.
  *
  * @param dev Device descriptor
- * @param[out] current Current, A
+ * @param[out] current Current, mA
  * @return `ESP_OK` on success
  */
 esp_err_t ina219_get_current(ina219_t *dev, float *current);
@@ -287,7 +284,7 @@ esp_err_t ina219_get_current(ina219_t *dev, float *current);
  * This function works properly only after calibration.
  *
  * @param dev Device descriptor
- * @param[out] power Power, W
+ * @param[out] power Power, mW
  * @return `ESP_OK` on success
  */
 esp_err_t ina219_get_power(ina219_t *dev, float *power);
@@ -295,7 +292,5 @@ esp_err_t ina219_get_power(ina219_t *dev, float *power);
 #ifdef __cplusplus
 }
 #endif
-
-/**@}*/
 
 #endif /* __INA219_H__ */

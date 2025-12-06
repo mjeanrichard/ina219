@@ -17,7 +17,20 @@ void task(void *pvParameters)
     memset(&dev, 0, sizeof(ina219_t));
 
     assert(CONFIG_EXAMPLE_SHUNT_RESISTOR_MILLI_OHM > 0);
-    ESP_ERROR_CHECK(ina219_init_desc(&dev, I2C_ADDR, I2C_PORT, CONFIG_EXAMPLE_I2C_MASTER_SDA, CONFIG_EXAMPLE_I2C_MASTER_SCL));
+
+    i2c_master_bus_config_t i2c_mst_config = {
+        .clk_source = I2C_CLK_SRC_DEFAULT,
+        .i2c_port = I2C_PORT,
+        .scl_io_num = CONFIG_EXAMPLE_I2C_MASTER_SCL,
+        .sda_io_num = CONFIG_EXAMPLE_I2C_MASTER_SDA,
+        .glitch_ignore_cnt = 7,
+        .flags.enable_internal_pullup = true,
+    };
+
+    i2c_master_bus_handle_t bus_handle;
+    ESP_ERROR_CHECK(i2c_new_master_bus(&i2c_mst_config, &bus_handle));
+
+    ESP_ERROR_CHECK(ina219_init_desc(bus_handle, &dev, I2C_ADDR));
     ESP_LOGI(TAG, "Initializing INA219");
     ESP_ERROR_CHECK(ina219_init(&dev));
 
@@ -27,7 +40,7 @@ void task(void *pvParameters)
 
     ESP_LOGI(TAG, "Calibrating INA219");
 
-    ESP_ERROR_CHECK(ina219_calibrate(&dev, (float)CONFIG_EXAMPLE_SHUNT_RESISTOR_MILLI_OHM / 1000.0f));
+    ESP_ERROR_CHECK(ina219_calibrate(&dev, 1, (float)CONFIG_EXAMPLE_SHUNT_RESISTOR_MILLI_OHM / 1000.0f));
 
     float bus_voltage, shunt_voltage, current, power;
 
@@ -50,7 +63,6 @@ void task(void *pvParameters)
 
 void app_main()
 {
-    ESP_ERROR_CHECK(i2cdev_init());
     xTaskCreate(task, "test", configMINIMAL_STACK_SIZE * 8, NULL, 5, NULL);
 }
 
